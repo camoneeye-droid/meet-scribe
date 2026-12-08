@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MeetScribe Direct — Browser-Native Meeting Transcription</title>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                    },
+                },
+            },
+        };
+    </script>
+</head>
+<body class="h-full bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased selection:bg-indigo-500/20 selection:text-indigo-600 dark:selection:text-indigo-300 overflow-hidden">
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="fixed inset-0 z-30 bg-slate-900/50 backdrop-blur-xs hidden lg:hidden transition-opacity" onclick="toggleSidebar(false)"></div>
+
+    <!-- Main App Shell -->
+    <div class="flex h-full w-full overflow-hidden">
+
+        <!-- ==================== SIDEBAR (SAVED TRANSCRIPTS) ==================== -->
+        <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 w-80 max-w-[85vw] transform -translate-x-full lg:translate-x-0 lg:static lg:inset-auto flex flex-col bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 transition-transform duration-200 ease-in-out shadow-xl lg:shadow-none">
+            
+            <!-- Brand Header -->
+            <div class="flex items-center justify-between px-4 py-4 border-b border-slate-200 dark:border-slate-800">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+                        <!-- Microphone / Waveform Icon -->
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-sm font-bold tracking-tight text-slate-900 dark:text-white leading-tight">MeetScribe Direct</h1>
+                        <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">100% Local • No API Keys</p>
+                    </div>
+                </div>
+                <!-- Close Sidebar (Mobile) -->
+                <button onclick="toggleSidebar(false)" class="lg:hidden p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Close sidebar">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- New Meeting & Search -->
+            <div class="p-3 space-y-2.5 border-b border-slate-200 dark:border-slate-800">
+                <button onclick="createNewMeeting()" class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-sm font-semibold shadow-sm transition-colors">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                    </svg>
+                    New Meeting
+                </button>
+
+                <div class="relative">
+                    <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1 0 6.15 6.15a7.5 7.5 0 0 0 10.5 10.5z" />
+                    </svg>
+                    <input id="searchInput" type="text" placeholder="Search transcripts..." oninput="renderSidebarList()" class="w-full pl-9 pr-3 py-2 text-sm rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-transparent focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none transition-colors placeholder:text-slate-400" />
+                </div>
+            </div>
+
+            <!-- Saved Transcripts List -->
+            <div id="transcriptList" class="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+                <!-- Populated dynamically by JS -->
+            </div>
+
+            <!-- Backup & Restore Footer -->
+            <div class="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 space-y-2">
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="exportAllJSON()" class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors" title="Export all transcripts as JSON backup">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 10l5 5 5-5M12 15V3" />
+                        </svg>
+                        Backup JSON
+                    </button>
+                    <button onclick="document.getElementById('importFileInput').click()" class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors" title="Import JSON backup">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M17 8l-5-5-5 5M12 3v12" />
+                        </svg>
+                        Import JSON
+                    </button>
+                    <input id="importFileInput" type="file" accept=".json,application/json" class="hidden" onchange="importJSON(event)" />
+                </div>
+                <p id="storageCount" class="text-[11px] text-center text-slate-400 dark:text-slate-500">0 meetings saved locally</p>
+            </div>
+        </aside>
+
+        <!-- ==================== MAIN WORKSPACE ==================== -->
+        <main class="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+
+            <!-- Top Toolbar -->
+            <header class="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shrink-0">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <!-- Mobile Sidebar Toggle -->
+                    <button onclick="toggleSidebar(true)" class="lg:hidden p-2 -ml-1 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Open menu">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                        </svg>
+                    </button>
+
+                    <!-- Editable Meeting Title -->
+                    <div class="flex-1 min-w-0">
+                        <input id="meetingTitleInput" type="text" placeholder="Untitled Meeting" oninput="handleTitleChange()" class="w-full bg-transparent text-base sm:text-lg font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none truncate" />
+                        <div class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                            <span id="meetingDateDisplay">—</span>
+                            <span>•</span>
+                            <span id="saveStatus" class="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                Saved locally
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Actions: Theme Toggle & Delete -->
+                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <button onclick="toggleDarkMode()" class="p-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="Toggle light/dark mode" aria-label="Toggle theme">
+                        <!-- Sun icon (shown in dark mode) -->
+                        <svg id="sunIcon" class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364 6.364l-1.414-1.414M7.05 7.05L5.636 5.636m12.728 0l-1.414 1.414M7.05 16.95l-1.414 1.414M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z" />
+                        </svg>
+                        <!-- Moon icon (shown in light mode) -->
+                        <svg id="moonIcon" class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                        </svg>
+                    </button>
+
+                    <button onclick="openDeleteModal()" class="p-2.5 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors" title="Delete current meeting" aria-label="Delete meeting">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0 1 16.138 21H7.862a2 2 0 0 1-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v3M4 7h16" />
+                        </svg>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Browser Compatibility Banner (Hidden if SpeechRecognition is supported) -->
+            <div id="compatBanner" class="hidden px-4 sm:px-6 py-3 bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs sm:text-sm flex items-center gap-2.5 shrink-0">
+                <svg class="w-5 h-5 shrink-0 text-amber-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                </svg>
+                <span>
+                    <strong>Live Speech-to-Text is not supported in this browser.</strong> Please use Google Chrome, Microsoft Edge, or Safari for voice capture. You can still type, edit, save, and export transcripts below.
+                </span>
+            </div>
+
+            <!-- Recording Control Bar -->
+            <section class="px-4 sm:px-6 py-3.5 bg-white/80 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 shrink-0">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+
+                    <!-- Left: Start / Pause / Stop + Timer -->
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <!-- Start / Resume Button -->
+                        <button id="startBtn" onclick="startRecording()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                                <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8" />
+                            </svg>
+                            <span id="startBtnText">Start Recording</span>
+                        </button>
+
+                        <!-- Pause Button -->
+                        <button id="pauseBtn" onclick="pauseRecording()" class="hidden inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold shadow-sm transition-colors">
+                            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                                <rect x="6" y="4" width="4" height="16" rx="1" />
+                                <rect x="14" y="4" width="4" height="16" rx="1" />
+                            </svg>
+                            Pause
+                        </button>
+
+                        <!-- Stop Button -->
+                        <button id="stopBtn" onclick="stopRecording()" class="hidden inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-sm transition-colors">
+                            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                                <rect x="6" y="6" width="12" height="12" rx="2" />
+                            </svg>
+                            Stop
+                        </button>
+
+                        <!-- Live Status & Timer Pill -->
+                        <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                            <span id="micIndicator" class="relative flex h-2.5 w-2.5">
+                                <span id="micPing" class="hidden animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                                <span id="micDot" class="relative inline-flex rounded-full h-2.5 w-2.5 bg-slate-400"></span>
+                            </span>
+                            <span id="timerDisplay" class="font-mono text-sm font-semibold text-slate-700 dark:text-slate-200 tabular-nums">00:00:00</span>
+                        </div>
+                    </div>
+
+                    <!-- Right: Language Selector & Timestamp Toggle -->
+                    <div class="flex flex-wrap items-center gap-3">
+                        <!-- Language Selector -->
+                        <div class="flex items-center gap-2">
+                            <label for="languageSelect" class="text-xs font-medium text-slate-500 dark:text-slate-400 hidden sm:inline">Language</label>
+                            <select id="languageSelect" onchange="handleLanguageChange()" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500 cursor-pointer">
+                                <option value="en-IN" selected>English (India)</option>
+                                <option value="en-US">English (US)</option>
+                                <option value="en-GB">English (UK)</option>
+                                <option value="hi-IN">Hindi (हिन्दी)</option>
+                                <option value="gu-IN">Gujarati (ગુજરાતી)</option>
+                            </select>
+                        </div>
+
+                        <!-- Auto-Timestamps Toggle -->
+                        <label class="inline-flex items-center gap-2 cursor-pointer select-none px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                            <input id="timestampToggle" type="checkbox" checked class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-600 cursor-pointer" />
+                            <span class="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200">Timestamps</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Live Interim Preview Bar -->
+                <div id="interimBar" class="mt-3 px-3.5 py-2 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-800/50 flex items-center gap-2.5 min-h-[38px]">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 shrink-0">Live</span>
+                    <p id="interimText" class="text-sm text-indigo-900 dark:text-indigo-200 italic truncate">
+                        Click "Start Recording" and speak — live words will appear here...
+                    </p>
+                </div>
+            </section>
+
+            <!-- Transcript Editor Area -->
+            <section class="flex-1 flex flex-col min-h-0 p-4 sm:p-6 bg-slate-50 dark:bg-slate-950">
+                <div class="flex-1 flex flex-col bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                    <textarea
+                        id="transcriptEditor"
+                        oninput="handleTranscriptEdit()"
+                        placeholder="Your meeting transcript will appear here automatically as you speak. You can also type or edit directly at any time..."
+                        class="flex-1 w-full p-4 sm:p-6 bg-transparent text-sm sm:text-base leading-relaxed text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none focus:outline-none"
+                    ></textarea>
+
+                    <!-- Editor Footer: Word/Char Count & Export Actions -->
+                    <div class="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 bg-slate-50/80 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center gap-3 text-xs font-medium text-slate-500 dark:text-slate-400">
+                            <span id="wordCount">0 words</span>
+                            <span>•</span>
+                            <span id="charCount">0 characters</span>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button onclick="copyTranscript()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <rect x="9" y="9" width="13" height="13" rx="2" />
+                                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                </svg>
+                                Copy
+                            </button>
+                            <button onclick="downloadTranscript('txt')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 10l5 5 5-5M12 15V3" />
+                                </svg>
+                                .TXT
+                            </button>
+                            <button onclick="downloadTranscript('md')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 10l5 5 5-5M12 15V3" />
+                                </svg>
+                                .MD
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- ==================== DELETE CONFIRMATION MODAL ==================== -->
+    <div id="deleteModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div class="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0 1 16.138 21H7.862a2 2 0 0 1-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v3M4 7h16" />
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-base font-semibold text-slate-900 dark:text-white">Delete Meeting?</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">This action cannot be undone.</p>
+                </div>
+            </div>
+            <p class="text-sm text-slate-600 dark:text-slate-300">
+                Are you sure you want to permanently remove <strong id="deleteModalTitle" class="text-slate-900 dark:text-white"></strong> from your browser storage?
+            </p>
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button onclick="closeDeleteModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    Cancel
+                </button>
+                <button onclick="confirmDeleteMeeting()" class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white transition-colors">
+                    Delete
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== TOAST NOTIFICATION ==================== -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-4 opacity-0 pointer-events-none transition-all duration-200 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-medium shadow-lg flex items-center gap-2">
+        <span id="toastMessage">Done</span>
+    </div>
+
+    <script>
+        /**
+         * MeetScribe Direct — 100% Client-Side Meeting Transcription & Storage
+         * Uses native Web Speech API (SpeechRecognition) + browser localStorage.
+         */
+
+        const STORAGE_KEY = 'meetscribe_direct_transcripts_v1';
+        const THEME_KEY = 'meetscribe_direct_theme';
+
+        // Application State
+        let transcripts = [];
+        let activeId = null;
+
+        // Speech Recognition & Timer State
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        let isRecording = false;
+        let isPaused = false;
+        let timerInterval = null;
+        let elapsedSeconds = 0;
+        let saveTimeout = null;
+        let toastTimeout = null;
+
+        // DOM References
+        const els = {
+            sidebar: document.getElementById('sidebar'),
+            sidebarBackdrop: document.getElementById('sidebarBackdrop'),
+            transcriptList: document.getElementById('transcriptList'),
+            searchInput: document.getElementById('searchInput'),
+            storageCount: document.getElementById('storageCount'),
+            meetingTitleInput: document.getElementById('meetingTitleInput'),
+            meetingDateDisplay: document.getElementById('meetingDateDisplay'),
+            saveStatus: document.getElementById('saveStatus'),
+            compatBanner: document.getElementById('compatBanner'),
+            startBtn: document.getElementById('startBtn'),
+            startBtnText: document.getElementById('startBtnText'),
+            pauseBtn: document.getElementById('pauseBtn'),
+            stopBtn: document.getElementById('stopBtn'),
+            micPing: document.getElementById('micPing'),
+            micDot: document.getElementById('micDot'),
+            timerDisplay: document.getElementById('timerDisplay'),
+            languageSelect: document.getElementById('languageSelect'),
+            timestampToggle: document.getElementById('timestampToggle'),
+            interimText: document.getElementById('interimText'),
+            transcriptEditor: document.getElementById('transcriptEditor'),
+            wordCount: document.getElementById('wordCount'),
+            charCount: document.getElementById('charCount'),
+            deleteModal: document.getElementById('deleteModal'),
+            deleteModalTitle: document.getElementById('deleteModalTitle'),
+            toast: document.getElementById('toast'),
+            toastMessage: document.getElementById('toastMessage'),
+        };
+
+        // ==================== INITIALIZATION ====================
+
+        function initApp() {
+            initTheme();
+            checkSpeechSupport();
+            loadFromStorage();
+
+            if (transcripts.length === 0) {
+                createNewMeeting(false);
+            } else {
+                selectMeeting(transcripts[0].id);
+            }
+        }
+
+        function initTheme() {
+            const savedTheme = localStorage.getItem(THEME_KEY);
+            const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+        }
+
+        function toggleDarkMode() {
+            const isDark = document.documentElement.classList.toggle('dark');
+            localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+        }
+
+        function checkSpeechSupport() {
+            if (!SpeechRecognition) {
+                els.compatBanner.classList.remove('hidden');
+                els.startBtn.disabled = true;
+                els.interimText.textContent = 'Voice capture unavailable in this browser. Manual editing is enabled.';
+            }
+        }
+
+        // ==================== STORAGE MANAGEMENT ====================
+
+        function loadFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                transcripts = raw ? JSON.parse(raw) : [];
+                if (!Array.isArray(transcripts)) transcripts = [];
+                sortTranscripts();
+            } catch (err) {
+                console.error('Failed to load transcripts:', err);
+                transcripts = [];
+            }
+        }
+
+        function persistToStorage() {
+            try {
+                sortTranscripts();
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(transcripts));
+                updateSaveStatus('Saved locally');
+                renderSidebarList();
+            } catch (err) {
+                console.error('Failed to save transcripts:', err);
+                showToast('Storage quota reached. Please export a backup.');
+            }
+        }
+
+        function sortTranscripts() {
+            transcripts.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+        }
+
+        function getActiveMeeting() {
+            return transcripts.find((t) => t.id === activeId) || null;
+        }
+
+        function createNewMeeting(notify = true) {
+            if (isRecording) stopRecording();
+
+            const now = new Date();
+            const newMeeting = {
+                id: 'mtg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                title: `Meeting — ${now.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`,
+                content: '',
+                language: els.languageSelect.value || 'en-IN',
+                durationSeconds: 0,
+                createdAt: now.toISOString(),
+                updatedAt: now.toISOString(),
+            };
+
+            transcripts.unshift(newMeeting);
+            activeId = newMeeting.id;
+            persistToStorage();
+            selectMeeting(newMeeting.id);
+            toggleSidebar(false);
+            if (notify) showToast('Created new meeting');
+        }
+
+        function selectMeeting(id) {
+            if (isRecording && id !== activeId) {
+                stopRecording();
+            }
+
+            activeId = id;
+            const meeting = getActiveMeeting();
+            if (!meeting) return;
+
+            els.meetingTitleInput.value = meeting.title;
+            els.transcriptEditor.value = meeting.content;
+            els.languageSelect.value = meeting.language || 'en-IN';
+            elapsedSeconds = meeting.durationSeconds || 0;
+            els.timerDisplay.textContent = formatDuration(elapsedSeconds);
+            els.meetingDateDisplay.textContent = formatDateTime(meeting.createdAt);
+
+            updateCounts();
+            renderSidebarList();
+            toggleSidebar(false);
+        }
+
+        function scheduleAutoSave() {
+            updateSaveStatus('Saving...');
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => {
+                const meeting = getActiveMeeting();
+                if (!meeting) return;
+                meeting.updatedAt = new Date().toISOString();
+                meeting.durationSeconds = elapsedSeconds;
+                persistToStorage();
+            }, 350);
+        }
+
+        function handleTitleChange() {
+            const meeting = getActiveMeeting();
+            if (!meeting) return;
+            meeting.title = els.meetingTitleInput.value.trim() || 'Untitled Meeting';
+            scheduleAutoSave();
+        }
+
+        function handleTranscriptEdit() {
+            const meeting = getActiveMeeting();
+            if (!meeting) return;
+            meeting.content = els.transcriptEditor.value;
+            updateCounts();
+            scheduleAutoSave();
+        }
+
+        function handleLanguageChange() {
+            const meeting = getActiveMeeting();
+            if (meeting) {
+                meeting.language = els.languageSelect.value;
+                scheduleAutoSave();
+            }
+            // If actively recording, restart recognition with the newly selected language
+            if (isRecording && !isPaused && recognition) {
+                recognition.lang = els.languageSelect.value;
+                try {
+                    recognition.stop(); // onend will auto-restart with the new lang
+                } catch (e) {
+                    console.warn(e);
+                }
+                showToast(`Switched language to ${els.languageSelect.options[els.languageSelect.selectedIndex].text}`);
+            }
+        }
+
+        // ==================== WEB SPEECH API RECORDING ====================
+
+        function setupRecognition() {
+            if (!SpeechRecognition) return null;
+
+            const rec = new SpeechRecognition();
+            rec.continuous = true;
+            rec.interimResults = true;
+            rec.lang = els.languageSelect.value || 'en-IN';
+
+            rec.onstart = () => {
+                els.interimText.textContent = 'Listening... speak clearly into your microphone.';
+            };
+
+            rec.onresult = (event) => {
+                let interimTranscript = '';
+                let finalSegment = '';
+
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const result = event.results[i];
+                    const text = result[0].transcript;
+                    if (result.isFinal) {
+                        finalSegment += text;
+                    } else {
+                        interimTranscript += text;
+                    }
+                }
+
+                // Update live interim preview bar
+                if (interimTranscript.trim()) {
+                    els.interimText.textContent = interimTranscript.trim();
+                } else if (isRecording && !isPaused) {
+                    els.interimText.textContent = 'Listening...';
+                }
+
+                // Append finalized text to the editable transcript
+                if (finalSegment.trim()) {
+                    appendFinalTranscript(finalSegment.trim());
+                }
+            };
+
+            rec.onerror = (event) => {
+                console.warn('SpeechRecognition error:', event.error);
+                if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+                    showToast('Microphone access denied. Please allow mic permissions.');
+                    stopRecording();
+                } else if (event.error === 'audio-capture') {
+                    showToast('No microphone detected. Check your audio input.');
+                    stopRecording();
+                }
+                // 'no-speech' and 'network' are handled gracefully by onend auto-restart
+            };
+
+            rec.onend = () => {
+                // Auto-restart mechanism so long meetings never stop after pauses
+                if (isRecording && !isPaused) {
+                    try {
+                        rec.lang = els.languageSelect.value || 'en-IN';
+                        rec.start();
+                    } catch (err) {
+                        // Small retry delay if browser hasn't finished tearing down previous session
+                        setTimeout(() => {
+                            if (isRecording && !isPaused) {
+                                try {
+                                    rec.start();
+                                } catch (e) {
+                                    console.warn('Auto-restart failed:', e);
+                                }
+                            }
+                        }, 250);
+                    }
+                }
+            };
+
+            return rec;
+        }
+
+        function appendFinalTranscript(text) {
+            const meeting = getActiveMeeting();
+            if (!meeting) return;
+
+            const useTimestamps = els.timestampToggle.checked;
+            const prefix = useTimestamps ? `[${formatDuration(elapsedSeconds)}] ` : '';
+            const current = els.transcriptEditor.value;
+            const separator = current.length > 0 && !current.endsWith('\n') ? '\n' : '';
+
+            const updated = `${current}${separator}${prefix}${text}\n`;
+            els.transcriptEditor.value = updated;
+            els.transcriptEditor.scrollTop = els.transcriptEditor.scrollHeight;
+
+            meeting.content = updated;
+            updateCounts();
+            scheduleAutoSave();
+        }
+
+        function startRecording() {
+            if (!SpeechRecognition) return;
+
+            if (!recognition) {
+                recognition = setupRecognition();
+            }
+
+            isRecording = true;
+            isPaused = false;
+            recognition.lang = els.languageSelect.value || 'en-IN';
+
+            try {
+                recognition.start();
+            } catch (err) {
+                // Already started or restarting
+                console.warn(err);
+            }
+
+            startTimer();
+            updateRecordingUI();
+        }
+
+        function pauseRecording() {
+            if (!isRecording) return;
+            isPaused = true;
+            stopTimer();
+
+            if (recognition) {
+                try {
+                    recognition.stop();
+                } catch (err) {
+                    console.warn(err);
+                }
+            }
+
+            els.interimText.textContent = 'Recording paused. Click "Resume" to continue.';
+            updateRecordingUI();
+            scheduleAutoSave();
+        }
+
+        function stopRecording() {
+            isRecording = false;
+            isPaused = false;
+            stopTimer();
+
+            if (recognition) {
+                try {
+                    recognition.stop();
+                } catch (err) {
+                    console.warn(err);
+                }
+            }
+
+            els.interimText.textContent = 'Recording stopped. Click "Start Recording" to capture again.';
+            updateRecordingUI();
+            scheduleAutoSave();
+        }
+
+        function updateRecordingUI() {
+            if (isRecording && !isPaused) {
+                els.startBtn.classList.add('hidden');
+                els.pauseBtn.classList.remove('hidden');
+                els.stopBtn.classList.remove('hidden');
+                els.micPing.classList.remove('hidden');
+                els.micDot.classList.remove('bg-slate-400', 'bg-amber-500');
+                els.micDot.classList.add('bg-rose-500');
+            } else if (isRecording && isPaused) {
+                els.startBtn.classList.remove('hidden');
+                els.startBtnText.textContent = 'Resume';
+                els.pauseBtn.classList.add('hidden');
+                els.stopBtn.classList.remove('hidden');
+                els.micPing.classList.add('hidden');
+                els.micDot.classList.remove('bg-slate-400', 'bg-rose-500');
+                els.micDot.classList.add('bg-amber-500');
+            } else {
+                els.startBtn.classList.remove('hidden');
+                els.startBtnText.textContent = 'Start Recording';
+                els.pauseBtn.classList.add('hidden');
+                els.stopBtn.classList.add('hidden');
+                els.micPing.classList.add('hidden');
+                els.micDot.classList.remove('bg-rose-500', 'bg-amber-500');
+                els.micDot.classList.add('bg-slate-400');
+            }
+        }
+
+        // ==================== TIMER ====================
+
+        function startTimer() {
+            stopTimer();
+            timerInterval = setInterval(() => {
+                elapsedSeconds++;
+                els.timerDisplay.textContent = formatDuration(elapsedSeconds);
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+        }
+
+        // ==================== SIDEBAR RENDERING ====================
+
+        function renderSidebarList() {
+            const query = els.searchInput.value.trim().toLowerCase();
+            const filtered = transcripts.filter((t) => {
+                if (!query) return true;
+                return (
+                    (t.title && t.title.toLowerCase().includes(query)) ||
+                    (t.content && t.content.toLowerCase().includes(query))
+                );
+            });
+
+            els.storageCount.textContent = `${transcripts.length} ${transcripts.length === 1 ? 'meeting' : 'meetings'} saved locally`;
+
+            if (filtered.length === 0) {
+                els.transcriptList.innerHTML = `
+                    <div class="px-3 py-8 text-center text-xs text-slate-400 dark:text-slate-500">
+                        ${query ? 'No matching transcripts found.' : 'No saved meetings yet.'}
+                    </div>
+                `;
+                return;
+            }
+
+            els.transcriptList.innerHTML = filtered
+                .map((item) => {
+                    const isActive = item.id === activeId;
+                    const preview = item.content ? item.content.replace(/\s+/g, ' ').trim().slice(0, 65) : 'Empty transcript';
+                    const dateStr = new Date(item.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+                    const durStr = formatDuration(item.durationSeconds || 0);
+
+                    return `
+                        <button
+                            onclick="selectMeeting('${item.id}')"
+                            class="w-full text-left p-3 rounded-xl transition-all border ${
+                                isActive
+                                    ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800 shadow-xs'
+                                    : 'bg-transparent border-transparent hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                            }"
+                        >
+                            <div class="flex items-center justify-between gap-2 mb-1">
+                                <span class="text-sm font-semibold truncate ${
+                                    isActive ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-800 dark:text-slate-200'
+                                }">${escapeHTML(item.title || 'Untitled Meeting')}</span>
+                                <span class="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">${dateStr}</span>
+                            </div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 truncate">${escapeHTML(preview)}</p>
+                            <div class="mt-1.5 flex items-center gap-2 text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                                <span>${durStr}</span>
+                                <span>•</span>
+                                <span>${item.language || 'en-IN'}</span>
+                            </div>
+                        </button>
+                    `;
+                })
+                .join('');
+        }
+
+        function toggleSidebar(open) {
+            if (open) {
+                els.sidebar.classList.remove('-translate-x-full');
+                els.sidebarBackdrop.classList.remove('hidden');
+            } else {
+                els.sidebar.classList.add('-translate-x-full');
+                els.sidebarBackdrop.classList.add('hidden');
+            }
+        }
+
+        // ==================== DELETE MODAL ====================
+
+        function openDeleteModal() {
+            const meeting = getActiveMeeting();
+            if (!meeting) return;
+            els.deleteModalTitle.textContent = meeting.title || 'Untitled Meeting';
+            els.deleteModal.classList.remove('hidden');
+            els.deleteModal.classList.add('flex');
+        }
+
+        function closeDeleteModal() {
+            els.deleteModal.classList.add('hidden');
+            els.deleteModal.classList.remove('flex');
+        }
+
+        function confirmDeleteMeeting() {
+            if (isRecording) stopRecording();
+
+            transcripts = transcripts.filter((t) => t.id !== activeId);
+            closeDeleteModal();
+
+            if (transcripts.length === 0) {
+                createNewMeeting(false);
+            } else {
+                persistToStorage();
+                selectMeeting(transcripts[0].id);
+            }
+            showToast('Meeting deleted');
+        }
+
+        // ==================== EXPORT, COPY & BACKUP ====================
+
+        function copyTranscript() {
+            const text = els.transcriptEditor.value;
+            if (!text.trim()) {
+                showToast('Nothing to copy yet');
+                return;
+            }
+
+            // Use execCommand('copy') for reliable clipboard access inside iframes & browsers
+            const temp = document.createElement('textarea');
+            temp.value = text;
+            temp.setAttribute('readonly', '');
+            temp.style.position = 'fixed';
+            temp.style.opacity = '0';
+            document.body.appendChild(temp);
+            temp.select();
+            try {
+                document.execCommand('copy');
+                showToast('Transcript copied to clipboard');
+            } catch (err) {
+                showToast('Copy failed. Please select and copy manually.');
+            }
+            document.body.removeChild(temp);
+        }
+
+        function downloadTranscript(format) {
+            const meeting = getActiveMeeting();
+            if (!meeting) return;
+
+            const safeName = (meeting.title || 'meeting-transcript')
+                .replace(/[^a-z0-9\-_\s]/gi, '')
+                .trim()
+                .replace(/\s+/g, '_')
+                .toLowerCase() || 'transcript';
+
+            let content = '';
+            let mime = 'text/plain;charset=utf-8';
+
+            if (format === 'md') {
+                mime = 'text/markdown;charset=utf-8';
+                content = `# ${meeting.title || 'Untitled Meeting'}\n\n` +
+                    `- **Date:** ${formatDateTime(meeting.createdAt)}\n` +
+                    `- **Duration:** ${formatDuration(meeting.durationSeconds || 0)}\n` +
+                    `- **Language:** ${meeting.language || 'en-IN'}\n\n` +
+                    `---\n\n` +
+                    `${meeting.content || '_No transcript content._'}\n`;
+            } else {
+                content = `${meeting.title || 'Untitled Meeting'}\n` +
+                    `Date: ${formatDateTime(meeting.createdAt)} | Duration: ${formatDuration(meeting.durationSeconds || 0)}\n` +
+                    `${'='.repeat(50)}\n\n` +
+                    `${meeting.content || ''}\n`;
+            }
+
+            triggerDownload(content, `${safeName}.${format}`, mime);
+            showToast(`Downloaded ${safeName}.${format}`);
+        }
+
+        function exportAllJSON() {
+            const payload = {
+                app: 'MeetScribe Direct',
+                version: 1,
+                exportedAt: new Date().toISOString(),
+                transcripts,
+            };
+            const dateTag = new Date().toISOString().slice(0, 10);
+            triggerDownload(JSON.stringify(payload, null, 2), `meetscribe-backup-${dateTag}.json`, 'application/json');
+            showToast('Exported JSON backup');
+        }
+
+        function importJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    const importedList = Array.isArray(parsed) ? parsed : parsed.transcripts;
+
+                    if (!Array.isArray(importedList)) {
+                        throw new Error('Invalid backup format');
+                    }
+
+                    // Merge by ID so existing meetings aren't accidentally wiped
+                    const existingIds = new Set(transcripts.map((t) => t.id));
+                    let addedCount = 0;
+
+                    importedList.forEach((item) => {
+                        if (item && typeof item.content === 'string') {
+                            const id = item.id && !existingIds.has(item.id)
+                                ? item.id
+                                : 'mtg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+                            transcripts.push({
+                                id,
+                                title: item.title || 'Imported Meeting',
+                                content: item.content,
+                                language: item.language || 'en-IN',
+                                durationSeconds: Number(item.durationSeconds) || 0,
+                                createdAt: item.createdAt || new Date().toISOString(),
+                                updatedAt: item.updatedAt || new Date().toISOString(),
+                            });
+                            existingIds.add(id);
+                            addedCount++;
+                        }
+                    });
+
+                    persistToStorage();
+                    if (transcripts.length > 0) selectMeeting(transcripts[0].id);
+                    showToast(`Imported ${addedCount} ${addedCount === 1 ? 'meeting' : 'meetings'}`);
+                } catch (err) {
+                    console.error(err);
+                    showToast('Invalid JSON backup file');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function triggerDownload(content, filename, mimeType) {
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // ==================== UTILITIES ====================
+
+        function updateCounts() {
+            const text = els.transcriptEditor.value;
+            const trimmed = text.trim();
+            const words = trimmed ? trimmed.split(/\s+/).length : 0;
+            els.wordCount.textContent = `${words} ${words === 1 ? 'word' : 'words'}`;
+            els.charCount.textContent = `${text.length} ${text.length === 1 ? 'character' : 'characters'}`;
+        }
+
+        function updateSaveStatus(label) {
+            const isSaving = label.includes('Saving');
+            els.saveStatus.innerHTML = `
+                <span class="w-1.5 h-1.5 rounded-full ${isSaving ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'}"></span>
+                ${label}
+            `;
+        }
+
+        function formatDuration(totalSeconds) {
+            const hrs = Math.floor(totalSeconds / 3600);
+            const mins = Math.floor((totalSeconds % 3600) / 60);
+            const secs = totalSeconds % 60;
+            return [hrs, mins, secs].map((v) => String(v).padStart(2, '0')).join(':');
+        }
+
+        function formatDateTime(isoString) {
+            try {
+                return new Date(isoString).toLocaleString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                });
+            } catch {
+                return '—';
+            }
+        }
+
+        function escapeHTML(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function showToast(message) {
+            els.toastMessage.textContent = message;
+            els.toast.classList.remove('translate-y-4', 'opacity-0');
+            els.toast.classList.add('translate-y-0', 'opacity-100');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                els.toast.classList.remove('translate-y-0', 'opacity-100');
+                els.toast.classList.add('translate-y-4', 'opacity-0');
+            }, 2600);
+        }
+
+        // Start application on load
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
